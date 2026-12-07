@@ -1,0 +1,38 @@
+name: Build saved-paper journal lookup
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '25 6 * * *'
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: library-journal-index
+  cancel-in-progress: false
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: library-index
+      - uses: actions/checkout@v4
+        with:
+          repository: konstantinosStouras/konstantinosStouras.github.io
+          path: website
+          sparse-checkout: lit/_scraper-refs
+          persist-credentials: false
+          filter: blob:none
+      - run: node website/lit/_scraper-refs/build-library-index.mjs library-index
+      - name: Publish journal lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add library-index
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git commit -m "Refresh saved-paper journal lookup"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          gh api --method POST repos/konstantinosStouras/lit-data-refs/pages/builds
